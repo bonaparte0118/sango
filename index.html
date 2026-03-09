@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>三国本命英雄测试</title>
+    <style>
+        :root {
+            --primary: #8b0000;
+            --paper: #f4ece0;
+            --text: #332b2b;
+        }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body, html { 
+            width: 100%; height: 100%; margin: 0; padding: 0;
+            overflow: hidden; font-family: "PingFang SC", "Microsoft YaHei", serif;
+            background-color: var(--paper); color: var(--text);
+        }
+
+        /* 进度条 */
+        .progress-bar {
+            position: fixed; top: 0; left: 0; width: 100%; height: 4px;
+            background: #ddd; z-index: 100; display: none;
+        }
+        .progress-inner { height: 100%; background: var(--primary); transition: width 0.3s; width: 0%; }
+        .progress-text {
+            position: fixed; top: 10px; right: 15px; font-size: 12px; 
+            color: var(--primary); z-index: 100; display: none;
+        }
+
+        /* 页面切换动画 */
+        .container { position: relative; width: 100%; height: 100%; }
+        .page {
+            position: absolute; width: 100%; height: 100%;
+            display: none; flex-direction: column; align-items: center; justify-content: center;
+            padding: 30px; background-size: cover; background-position: center;
+        }
+        .page.active { display: flex; animation: fadeIn 0.5s ease-out; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: scale(1.05); } to { opacity: 1; transform: scale(1); } }
+
+        /* 封面 */
+        .cover-title { font-size: 3rem; font-weight: 900; color: var(--primary); margin-bottom: 10px; border: 4px solid var(--primary); padding: 10px 20px; }
+        .cover-subtitle { font-size: 1.2rem; letter-spacing: 2px; margin-bottom: 40px; }
+
+        /* 题目 */
+        .question-box { width: 100%; max-width: 400px; }
+        .question-num { font-size: 14px; color: var(--primary); margin-bottom: 10px; font-weight: bold; }
+        .question-text { font-size: 1.3rem; margin-bottom: 35px; line-height: 1.5; text-align: left; min-height: 4em; }
+        
+        /* 选项 */
+        .option-btn {
+            width: 100%; background: rgba(255, 255, 255, 0.9);
+            border: 1px solid #c9b396; padding: 16px; margin-bottom: 15px;
+            border-radius: 4px; font-size: 1rem; cursor: pointer;
+            transition: all 0.2s; text-align: left;
+        }
+        .option-btn:active { background: var(--primary); color: white; border-color: var(--primary); }
+
+        /* 结果展示 */
+        .result-card { background: white; padding: 30px; border-radius: 2px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); width: 100%; }
+        .role-title { color: #888; font-size: 0.9rem; margin-bottom: 5px; }
+        .role-name { font-size: 3.5rem; color: var(--primary); margin: 0 0 20px 0; font-weight: 900; }
+        .role-desc { line-height: 1.8; color: #444; text-align: justify; }
+
+        .btn {
+            background: var(--primary); color: white; border: none;
+            padding: 15px 40px; font-size: 1.1rem; border-radius: 2px; cursor: pointer;
+        }
+
+        /* 简易背景音乐图标 */
+        #music-toggle {
+            position: fixed; bottom: 20px; left: 20px; z-index: 100;
+            width: 30px; height: 30px; background: rgba(0,0,0,0.2); border-radius: 50%;
+            display: flex; align-items: center; justify-content: center; font-size: 12px; color: #fff;
+        }
+    </style>
+</head>
+<body>
+
+<audio id="bgm" loop src="https://actions.google.com/sounds/v1/ambiences/mountain_lake.ogg"></audio>
+<div id="music-toggle" onclick="toggleMusic()">🎵</div>
+
+<div class="progress-bar" id="pb"><div class="progress-inner" id="pi"></div></div>
+<div class="progress-text" id="pt">0/20</div>
+
+<div class="container" id="app">
+    <div class="page active" id="cover">
+        <div class="cover-title">三国志</div>
+        <div class="cover-subtitle">—— 本命英雄人格测试 ——</div>
+        <button class="btn" onclick="startTest()">踏入乱世</button>
+    </div>
+
+    <div class="page" id="quiz-page">
+        <div class="question-box">
+            <div id="q-num" class="question-num">01/20</div>
+            <div id="q-text" class="question-text">正在加载题目...</div>
+            <div id="options-group"></div>
+        </div>
+    </div>
+
+    <div class="page" id="result-page">
+        <div class="result-card" id="capture-area">
+            <div class="role-title">乱世之中你的化身是</div>
+            <div id="res-name" class="role-name">加载中</div>
+            <div id="res-desc" class="role-desc">正在分析你的性格维度...</div>
+        </div>
+        <p style="font-size: 12px; color: #999; margin-top: 20px;">截图保存你的英雄帖</p>
+        <button class="btn" style="margin-top: 10px; background: #555;" onclick="location.reload()">重回新手村</button>
+    </div>
+</div>
+
+<script>
+    // 维度定义：仁(R), 智(Z), 勇(Y), 野(E), 义(I)
+    const questions = [
+        { t: "路遇逃兵抢劫农户，你恰好手握兵刃，你会：", o: [{x:"怒喝一声，单枪匹马杀入", d:"Y"}, {x:"冷静观察，寻找对方破绽再出击", d:"Z"}, {x:"视而不见，保命要紧", d:"E"}] },
+        { t: "假如你是一城之主，面对数倍于己的敌军强攻：", o: [{x:"死守城池，与全城百姓共存亡", d:"I"}, {x:"弃城而走，保留实力待日后反攻", d:"Z"}, {x:"开城迎敌，拼个鱼死网破", d:"Y"}] },
+        { t: "对于“权力的巅峰”，你内心真实的看法是：", o: [{x:"实现宏图大志的工具", d:"E"}, {x:"一种无法推卸的重担", d:"R"}, {x:"强者应得的奖赏", d:"Y"}] },
+        { t: "当好友的观点与你的战略发生严重冲突：", o: [{x:"当众驳回，军事大计不容私情", d:"E"}, {x:"私下协商，试图寻找折中方案", d:"R"}, {x:"坚持自己，若出错愿担全责", d:"I"}] },
+        { t: "你更向往哪种生活状态？", o: [{x:"羽扇纶巾，指点江山", d:"Z"}, {x:"纵马扬鞭，驰骋沙场", d:"Y"}, {x:"隐居山林，淡泊名利", d:"R"}] },
+        { t: "若能换取天下太平，你愿意牺牲自己的名誉吗？", o: [{x:"愿意，背负骂名又何妨", d:"Z"}, {x:"不愿意，名节重于生命", d:"I"}, {x:"看代价是否值得", d:"E"}] },
+        { t: "在混乱的职场（战场）中，你最讨厌哪种人？", o: [{x:"背信弃义的小人", d:"I"}, {x:"愚笨迟钝的队友", d:"Z"}, {x:"优柔寡断的领导", d:"E"}] },
+        { t: "你如何看待“运气”？", o: [{x:"运气也是实力的一部分", d:"E"}, {x:"三分天注定，七分靠打拼", d:"Y"}, {x:"运气是给有准备的人的", d:"Z"}] },
+        { t: "遇到比你强大很多的竞争对手，你会：", o: [{x:"研究他，学习他，超越他", d:"Z"}, {x:"联合其他弱者一起对抗", d:"E"}, {x:"正面对决，输也要输得体面", d:"Y"}] },
+        { t: "对待失败，你的态度是：", o: [{x:"总结教训，卷土重来", d:"Z"}, {x:"感到沮丧，需要很长休息期", d:"R"}, {x:"愤怒，并寻找反击的机会", d:"E"}] },
+        { t: "如果你是一位统帅，你最看重士兵的什么？", o: [{x:"绝对的服从", d:"E"}, {x:"不惧生死的勇气", d:"Y"}, {x:"对理想的忠诚", d:"I"}] },
+        { t: "面对金钱与职位的诱惑，你的底线是：", o: [{x:"只要不违背道义即可", d:"I"}, {x:"只要能实现更大的目标，可以暂时妥协", d:"E"}, {x:"不为所动，清廉自守", d:"R"}] },
+        { t: "你更倾向于哪种管理风格？", o: [{x:"恩威并施，奖惩分明", d:"E"}, {x:"以身作则，感化下属", d:"R"}, {x:"疑人不用，用人不疑", d:"I"}] },
+        { t: "当你要离开一个地方，你希望留下什么？", o: [{x:"辉煌的战绩或作品", d:"E"}, {x:"众人的思念与感佩", d:"R"}, {x:"一串带不走的传说", d:"Y"}] },
+        { t: "你会为了捷径而偶尔违反规则吗？", o: [{x:"只要结果是好的，会", d:"Z"}, {x:"绝不，规则即生命", d:"I"}, {x:"看情况，小节不拘", d:"E"}] },
+        { t: "你评价一个英雄的标准是：", o: [{x:"成王败寇，看结局", d:"E"}, {x:"个人魅力与道德风范", d:"R"}, {x:"对历史推动的影响力", d:"Z"}] },
+        { t: "深夜独处时，你更多在思考：", o: [{x:"未来的计划与布局", d:"Z"}, {x:"人际关系的得失", d:"R"}, {x:"自我的提升与突破", d:"Y"}] },
+        { t: "当别人向你求助，而你正处于忙碌中：", o: [{x:"礼貌拒绝，先做自己的事", d:"E"}, {x:"放下手头活，全力帮忙", d:"R"}, {x:"教他方法，让他自己解决", d:"Z"}] },
+        { t: "你觉得自己更像哪种动物？", o: [{x:"孤傲的狼", d:"Y"}, {x:"深沉的虎", d:"E"}, {x:"灵活的狐", d:"Z"}] },
+        { t: "最后，如果你有一面镜子能看到未来，你会看吗？", o: [{x:"看，为了提前布局", d:"Z"}, {x:"不看，未知才有趣", d:"Y"}, {x:"看，为了规避痛苦", d:"R"}] }
+    ];
+
+    const roles = [
+        { name: "曹操", dims: {E:5, Z:4}, desc: "一代枭雄。你拥有极高的眼界与执行力。你明白‘成大事者不拘小节’，在复杂的环境中，你总能精准捕捉利益点，并以铁腕手段达成目标。" },
+        { name: "刘备", dims: {R:5, I:3}, desc: "仁德领袖。你极具亲和力，擅长情绪价值。即便在最困难的时刻，你的坚持与人格魅力也会吸引志同道合者为你效死。" },
+        { name: "诸葛亮", dims: {Z:5, I:3}, desc: "智之化身。你思维严密近乎完美，追求极致的逻辑与掌控。你是天生的战略家，习惯于在落子前已算好后五十步。" },
+        { name: "关羽", dims: {I:5, Y:3}, desc: "义薄云天。你视名誉与承诺高于一切。你有着极强的自尊心与原则，虽然有时显得傲气，但你是这个乱世中最可靠的盾牌。" },
+        { name: "吕布", dims: {Y:5, E:3}, desc: "乱世战神。你信奉实力至上，渴望舞台与聚光灯。你是不安分的破局者，虽然容易情绪化，但你的爆发力无人能敌。" },
+        { name: "司马懿", dims: {Z:5, E:4}, desc: "深沉老练。你极度隐忍，擅长‘熬’。你懂得在机会成熟前收敛锋芒，一旦出击，必是改天换地。" },
+        { name: "赵云", dims: {Y:4, I:4}, desc: "全能楷模。你不仅勇猛，更有难得的冷静。你是最理想的执行者，无论任务多么艰巨，你都能以最高的效率和最低的损耗完成。" },
+        { name: "张飞", dims: {Y:5, I:2}, desc: "纯粹之勇。你直率、豪迈，眼里揉不得沙子。你讨厌权谋，更喜欢用拳头和真性情去解决问题，是团队里的破冰者。" },
+        { name: "周瑜", dims: {Z:4, Y:3}, desc: "儒雅统帅。你才华横溢且极具傲骨。你不屑于平庸，总是追求最优雅、最惊艳的胜利方式。" },
+        { name: "孙权", dims: {R:3, E:3, Z:3}, desc: "权衡大师。你擅长在多方势力中寻找平衡。你比曹操温和，比刘备务实，你是天生的守成者与管理者。" }
+    ];
+
+    let currentIdx = 0;
+    let userStats = { R:0, Z:0, Y:0, E:0, I:0 };
+
+    function startTest() {
+        document.getElementById('cover').classList.remove('active');
+        document.getElementById('quiz-page').classList.add('active');
+        document.getElementById('pb').style.display = 'block';
+        document.getElementById('pt').style.display = 'block';
+        showQuestion();
+        tryPlayMusic();
+    }
+
+    function showQuestion() {
+        const q = questions[currentIdx];
+        document.getElementById('q-num').innerText = `${String(currentIdx + 1).padStart(2, '0')}/${questions.length}`;
+        document.getElementById('q-text').innerText = q.t;
+        
+        const group = document.getElementById('options-group');
+        group.innerHTML = '';
+        q.o.forEach(opt => {
+            const btn = document.createElement('button');
+            btn.className = 'option-btn';
+            btn.innerText = opt.x;
+            btn.onclick = () => selectOption(opt.d);
+            group.appendChild(btn);
+        });
+
+        // 更新进度条
+        const progress = ((currentIdx) / questions.length) * 100;
+        document.getElementById('pi').style.width = progress + '%';
+        document.getElementById('pt').innerText = `${currentIdx + 1}/${questions.length}`;
+    }
+
+    function selectOption(dim) {
+        userStats[dim]++;
+        if (currentIdx < questions.length - 1) {
+            currentIdx++;
+            showQuestion();
+        } else {
+            document.getElementById('pi').style.width = '100%';
+            calcResult();
+        }
+    }
+
+    function calcResult() {
+        // 匹配逻辑：计算用户得分与武将预设维度的欧几里得距离（最相近匹配）
+        let bestMatch = roles[0];
+        let minDistance = Infinity;
+
+        roles.forEach(role => {
+            let distance = 0;
+            for (let d in userStats) {
+                let roleVal = role.dims[d] || 0;
+                distance += Math.pow(userStats[d] - roleVal, 2);
+            }
+            if (distance < minDistance) {
+                minDistance = distance;
+                bestMatch = role;
+            }
+        });
+
+        document.getElementById('quiz-page').classList.remove('active');
+        document.getElementById('result-page').classList.add('active');
+        document.getElementById('res-name').innerText = bestMatch.name;
+        document.getElementById('res-desc').innerText = bestMatch.desc;
+        document.getElementById('pb').style.display = 'none';
+        document.getElementById('pt').style.display = 'none';
+    }
+
+    function toggleMusic() {
+        const audio = document.getElementById('bgm');
+        if (audio.paused) { audio.play(); } else { audio.pause(); }
+    }
+
+    function tryPlayMusic() {
+        const audio = document.getElementById('bgm');
+        audio.play().catch(() => {
+            console.log("需要用户交互才能播放音乐");
+        });
+    }
+</script>
+</body>
+</html>
